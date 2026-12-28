@@ -63,7 +63,7 @@ def configure_windows_dpi():
 # =========================================================
 # KONFIGURASI
 # =========================================================
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/briyanyehezkhiel/SistemPenugasan/main/update.json"
 
 BAGIAN = []
@@ -233,6 +233,19 @@ def ensure_bagian_schema():
         )
     """)
 
+    # Ketidakhadiran individu (misalnya pelatihan) berlaku per tanggal dalam periode.
+    # Tabel terpisah agar tidak mengubah struktur jadwal maupun hari_libur yang lama.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS pegawai_pelatihan (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            periode_id INTEGER NOT NULL,
+            pegawai_id INTEGER NOT NULL,
+            hari INTEGER NOT NULL,
+            keterangan TEXT DEFAULT '',
+            UNIQUE(periode_id, pegawai_id, hari)
+        )
+    """)
+
     # Desa master dan relasi desa pada jadwal.
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS desa (
@@ -357,6 +370,29 @@ def nama_hari_libur(periode_id):
     if not hari:
         return "Tidak ada"
     return ", ".join(str(x) for x in sorted(hari))
+
+
+def load_pelatihan_pegawai(periode_id):
+    """Mengambil ketidakhadiran pelatihan per pegawai dan tanggal."""
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT pegawai_id, hari, COALESCE(keterangan, '') "
+            "FROM pegawai_pelatihan WHERE periode_id = ?",
+            (periode_id,)
+        ).fetchall()
+        return {(int(r[0]), int(r[1])): r[2] for r in rows}
+    finally:
+        conn.close()
+
+
+def cek_pelatihan(conn, periode_id, pegawai_id, hari):
+    """Mengembalikan keterangan jika pegawai tidak tersedia karena pelatihan."""
+    return conn.execute(
+        "SELECT COALESCE(keterangan, '') FROM pegawai_pelatihan "
+        "WHERE periode_id=? AND pegawai_id=? AND hari=? LIMIT 1",
+        (periode_id, pegawai_id, hari)
+    ).fetchone()
 
 
 def load_pegawai():
@@ -504,6 +540,7 @@ def hapus_data_penugasan_periode(periode_id):
             conn.execute(f"DELETE FROM anggota_bagian WHERE bagian_id IN ({ph})", bagian_ids)
         conn.execute("DELETE FROM jadwal WHERE periode_id = ?", (periode_id,))
         conn.execute("DELETE FROM hari_libur WHERE periode_id = ?", (periode_id,))
+        conn.execute("DELETE FROM pegawai_pelatihan WHERE periode_id = ?", (periode_id,))
         conn.execute("DELETE FROM bagian WHERE periode_id = ?", (periode_id,))
         conn.execute("DELETE FROM periode WHERE id = ?", (periode_id,))
         conn.commit()
@@ -567,6 +604,7 @@ def hapus_data_penugasan_tahun(tahun):
             conn.execute(f"DELETE FROM anggota_bagian WHERE bagian_id IN ({ph_b})", bagian_ids)
         conn.execute(f"DELETE FROM jadwal WHERE periode_id IN ({placeholders})", periode_ids)
         conn.execute(f"DELETE FROM hari_libur WHERE periode_id IN ({placeholders})", periode_ids)
+        conn.execute(f"DELETE FROM pegawai_pelatihan WHERE periode_id IN ({placeholders})", periode_ids)
         conn.execute(f"DELETE FROM bagian WHERE periode_id IN ({placeholders})", periode_ids)
         conn.execute(f"DELETE FROM periode WHERE id IN ({placeholders})", periode_ids)
         conn.commit()
@@ -585,6 +623,7 @@ def hapus_semua_data_penugasan():
         conn.execute("DELETE FROM jadwal")
         conn.execute("DELETE FROM anggota_bagian")
         conn.execute("DELETE FROM hari_libur")
+        conn.execute("DELETE FROM pegawai_pelatihan")
         conn.execute("DELETE FROM bagian")
         conn.execute("DELETE FROM periode")
         conn.commit()
@@ -2140,6 +2179,8 @@ class App(tk.Tk):
                    style="Primary.TButton", command=self.change_period).pack(side="left")
         ttk.Button(self.sidebar_period_card, text="Hari Libur",
                    style="Soft.TButton", command=self.atur_hari_libur).pack(side="left", padx=5)
+        ttk.Button(self.sidebar_period_card, text="Pelatihan",
+                   style="Soft.TButton", command=self.atur_pelatihan_pegawai).pack(side="left", padx=(0, 5))
 
         self.sidebar_separator = tk.Frame(self.sidebar, bg=UI_BORDER, width=1)
         self.sidebar_nav_buttons = {}
@@ -4509,6 +4550,7 @@ class App(tk.Tk):
         tahun = int(self.tahun_var.get())
         jumlah_hari = calendar.monthrange(tahun, bulan)[1]
         hari_libur = load_hari_libur(self.periode_id)
+        pelatihan_map = load_pelatihan_pegawai(self.periode_id)
 
         conn = get_connection()
         kegiatan_rows = conn.execute(
@@ -4591,6 +4633,7 @@ class App(tk.Tk):
                     tanggal = datetime(tahun, bulan, hari)
                     nonkerja = tanggal.weekday() == 6 or hari in hari_libur
                     detail = jadwal_map.get((pid, hari))
+                    status_pelatihan = pelatihan_map.get((pid, hari))
                     if nonkerja:
                         cell = tk.Button(
                             self.calendar_frame, text="LIBUR", width=6, state="disabled",
@@ -4599,6 +4642,18 @@ class App(tk.Tk):
                             relief="solid", bd=1, font=("Segoe UI", 8),
                             highlightthickness=0
                         )
+                    elif status_pelatihan is not None:
+                        cell = tk.Button(
+                            self.calendar_frame, text="PELATIHAN", width=6, height=2, state="disabled",
+                            disabledforeground="#854D0E" if getattr(self, "current_theme", "light") != "dark" else "#FFF7ED",
+                            bg="#FDE7C3" if getattr(self, "current_theme", "light") != "dark" else "#704A1E",
+                            activebackground="#FDE7C3", relief="solid", bd=1,
+                            font=("Segoe UI", 7, "bold"), highlightthickness=0
+                        )
+                        cell.bind("<Enter>", lambda event, n=nama, h=hari, a=status_pelatihan, widget=cell: self._show_calendar_cell_tooltip(
+                            widget, f"{n} • Tanggal {h} • PELATIHAN" + (f"\n{a}" if a else "") + "\nPegawai tidak dapat ditugaskan.\nKelola melalui Jadwal Pelatihan."
+                        ))
+                        cell.bind("<Leave>", lambda event: self._hide_calendar_cell_tooltip())
                     else:
                         kode = detail["kode"] if detail else ""
                         desa = detail["desa"] if detail else ""
@@ -4617,7 +4672,7 @@ class App(tk.Tk):
                                 pid, h, self._bagian_id_from_kode(d["kode"]), parent=self
                             ) if d else self.toggle_jadwal(pid, h))
                         )
-                    if detail:
+                    if detail and status_pelatihan is None:
                         def show_cell_detail(event, n=nama, h=hari, d=detail, widget=cell):
                             warning = self.peringatan_komposisi_tanggal(h)
                             detail_text = (
@@ -4661,6 +4716,19 @@ class App(tk.Tk):
         tahun = int(self.tahun_var.get())
         if datetime(tahun, bulan, hari).weekday() == 6 or hari in load_hari_libur(self.periode_id):
             self.hide_loading()
+            return
+
+        conn = get_connection()
+        status_pelatihan = cek_pelatihan(conn, self.periode_id, pegawai_id, hari)
+        conn.close()
+        if status_pelatihan is not None:
+            alasan = status_pelatihan[0] or "Pelatihan"
+            self.hide_loading()
+            messagebox.showwarning(
+                "Pegawai Sedang Pelatihan",
+                f"Pegawai ini tidak dapat ditugaskan pada tanggal {hari}.\nKeterangan: {alasan}",
+                parent=self.overall_calendar_window
+            )
             return
 
         conn = get_connection()
@@ -4805,6 +4873,19 @@ class App(tk.Tk):
 
             conn2 = get_connection()
             try:
+                status_pegawai = cek_pelatihan(conn2, self.periode_id, pegawai_id, hari)
+                if status_pegawai is not None:
+                    messagebox.showwarning("Pegawai Sedang Pelatihan",
+                        f"Pegawai ini sedang pelatihan pada tanggal {hari} dan tidak dapat ditugaskan.", parent=win)
+                    return
+                status_pj = cek_pelatihan(conn2, self.periode_id, pj_id, hari) if pj_id else None
+                if status_pj is not None:
+                    pj_nama_row = conn2.execute("SELECT nama FROM pegawai WHERE id=?", (pj_id,)).fetchone()
+                    pj_nama = pj_nama_row[0] if pj_nama_row else "Penanggung Jawab"
+                    messagebox.showwarning("PJ Sedang Pelatihan",
+                        f"Kegiatan {kode} tidak dapat dijadwalkan tanggal {hari} karena PJ {pj_nama} sedang pelatihan.", parent=win)
+                    return
+
                 # Satu desa tidak boleh dipakai dua kegiatan pada tanggal yang sama.
                 konflik_desa = conn2.execute(
                     "SELECT b.kode, COALESCE(b.nama_bagian,'') FROM jadwal j "
@@ -5167,6 +5248,7 @@ class App(tk.Tk):
         tahun = int(self.tahun_var.get())
         jumlah_hari = calendar.monthrange(tahun, bulan)[1]
         hari_libur = load_hari_libur(self.periode_id)
+        pelatihan_map = load_pelatihan_pegawai(self.periode_id)
 
         conn = get_connection()
         kegiatan_rows = conn.execute(
@@ -5227,6 +5309,10 @@ class App(tk.Tk):
             )
         else:
             self.overall_info_libur.config(text="Libur manual: tidak ada • Minggu selalu libur")
+        jumlah_pelatihan = len(pelatihan_map)
+        self.overall_info_libur.config(
+            text=self.overall_info_libur.cget("text") + f" • Jadwal pelatihan: {jumlah_pelatihan}"
+        )
 
         for widget in self.overall_legend_kegiatan.winfo_children():
             widget.destroy()
@@ -5296,6 +5382,7 @@ class App(tk.Tk):
                 tanggal = datetime(tahun, bulan, hari)
                 nonkerja = tanggal.weekday() == 6 or hari in hari_libur
                 detail = jadwal_map.get((pegawai_id, hari))
+                pelatihan = pelatihan_map.get((pegawai_id, hari))
                 kode = detail["kode"] if detail else ""
                 warna = colors.get(kode, UI_PANEL) if detail else UI_PANEL
 
@@ -5305,6 +5392,18 @@ class App(tk.Tk):
                         relief="solid", bd=1, bg=UI_TABLE_HEAD, fg=UI_MUTED,
                         highlightthickness=0, font=("Segoe UI", 8)
                     )
+                elif pelatihan is not None:
+                    cell = tk.Label(
+                        self.overall_calendar_frame, text="PELATIHAN", width=6, height=1,
+                        relief="solid", bd=1, bg="#FDE7C3" if getattr(self, "current_theme", "light") != "dark" else "#704A1E",
+                        fg="#854D0E" if getattr(self, "current_theme", "light") != "dark" else "#FFF7ED",
+                        highlightthickness=0, font=("Segoe UI", 7, "bold")
+                    )
+                    alasan = f" • {pelatihan}" if pelatihan else ""
+                    cell.bind("<Enter>", lambda event, n=nama, h=hari, a=alasan: self.overall_calendar_detail.config(
+                        text=f"{n} • Tanggal {h} • PELATIHAN{a} • Tidak dapat ditugaskan"
+                    ))
+                    cell.bind("<Leave>", lambda event: self.overall_calendar_detail.config(text=""))
                 else:
                     cell = tk.Label(
                         self.overall_calendar_frame, text=kode, width=6, height=1,
@@ -5313,7 +5412,7 @@ class App(tk.Tk):
                         highlightthickness=0, font=("Segoe UI", 9, "bold") if kode else ("Segoe UI", 9)
                     )
 
-                if detail:
+                if detail and pelatihan is None:
                     desa = detail.get("desa") or "Lokasi belum ditentukan"
                     desa_ringkas = desa if len(desa) <= 10 else desa[:9] + "…"
                     cell.configure(text=f"{kode}\n{desa_ringkas}", justify="center", font=("Segoe UI", 7, "bold"))
@@ -5332,7 +5431,7 @@ class App(tk.Tk):
                         )
                     )
                     cell.configure(cursor="hand2")
-                else:
+                elif not nonkerja and pelatihan is None:
                     cell.bind(
                         "<Enter>",
                         lambda event, n=nama, h=hari: self.overall_calendar_detail.config(
@@ -5359,6 +5458,186 @@ class App(tk.Tk):
             self._refresh_overall_calendar_regions()
         except Exception:
             pass
+
+    def atur_pelatihan_pegawai(self):
+        """Mengatur tanggal pelatihan individu untuk periode aktif."""
+        bulan = NAMA_BULAN.index(self.bulan_var.get())
+        tahun = int(self.tahun_var.get())
+        jumlah_hari = calendar.monthrange(tahun, bulan)[1]
+        pegawai = sorted(self.pegawai, key=lambda p: str(p[1] or "").lower())
+        if not pegawai:
+            messagebox.showwarning("Data Pegawai", "Belum ada data pegawai.", parent=self)
+            return
+
+        dialog = tk.Toplevel(self)
+        self.modernize_window(dialog, "Jadwal Pelatihan Pegawai", (760, 590))
+        dialog.configure(bg=UI_BG)
+        dialog.transient(self)
+        dialog.minsize(680, 520)
+        self.enable_native_window_controls(dialog)
+        self.center_window(dialog, self)
+
+        shell = tk.Frame(dialog, bg=UI_BG, padx=22, pady=18)
+        shell.pack(fill="both", expand=True)
+        tk.Label(shell, text="Jadwal Pelatihan Pegawai", bg=UI_BG, fg=UI_TEXT,
+                 font=("Segoe UI", 17, "bold")).pack(anchor="w")
+        tk.Label(shell, text=f"{NAMA_BULAN[bulan]} {tahun} • Pegawai yang dipilih tidak dapat ditugaskan pada tanggal pelatihan.",
+                 bg=UI_BG, fg=UI_MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(3, 14))
+
+        form = tk.Frame(shell, bg=UI_PANEL, padx=14, pady=12, highlightbackground=UI_BORDER, highlightthickness=1)
+        form.pack(fill="x")
+        form.grid_columnconfigure(1, weight=1)
+        tk.Label(form, text="Pegawai", bg=UI_PANEL, fg=UI_TEXT).grid(row=0, column=0, sticky="w", pady=5)
+        pegawai_var = tk.StringVar()
+        pegawai_values = [f"{p[1]}  (ID: {p[0]})" for p in pegawai]
+        pegawai_combo = ttk.Combobox(form, textvariable=pegawai_var, values=pegawai_values, state="readonly")
+        pegawai_combo.grid(row=0, column=1, sticky="ew", padx=(12, 0), pady=5)
+        pegawai_combo.current(0)
+
+        tk.Label(form, text="Tanggal", bg=UI_PANEL, fg=UI_TEXT).grid(row=1, column=0, sticky="w", pady=5)
+        hari_var = tk.StringVar(value="1")
+        hari_combo = ttk.Combobox(form, textvariable=hari_var, values=[str(h) for h in range(1, jumlah_hari + 1)], state="readonly", width=8)
+        hari_combo.grid(row=1, column=1, sticky="w", padx=(12, 0), pady=5)
+
+        tk.Label(form, text="Keterangan", bg=UI_PANEL, fg=UI_TEXT).grid(row=2, column=0, sticky="w", pady=5)
+        ket_var = tk.StringVar(value="Pelatihan")
+        ket_entry = ttk.Entry(form, textvariable=ket_var)
+        ket_entry.grid(row=2, column=1, sticky="ew", padx=(12, 0), pady=5)
+
+        tk.Label(shell, text="Daftar tanggal pelatihan", bg=UI_BG, fg=UI_TEXT,
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(14, 6))
+        list_frame = tk.Frame(shell, bg=UI_PANEL, highlightbackground=UI_BORDER, highlightthickness=1)
+        list_frame.pack(fill="both", expand=True)
+        columns = ("pegawai", "tanggal", "keterangan")
+        tree = ttk.Treeview(list_frame, columns=columns, show="headings", height=11, selectmode="browse")
+        tree.heading("pegawai", text="Pegawai")
+        tree.heading("tanggal", text="Tanggal")
+        tree.heading("keterangan", text="Keterangan")
+        tree.column("pegawai", width=220)
+        tree.column("tanggal", width=90, anchor="center")
+        tree.column("keterangan", width=300)
+        scroll = ttk.Scrollbar(list_frame, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=scroll.set)
+        tree.pack(side="left", fill="both", expand=True, padx=(6, 0), pady=6)
+        scroll.pack(side="right", fill="y", padx=6, pady=6)
+
+        id_to_name = {int(p[0]): str(p[1] or "Tanpa Nama") for p in pegawai}
+        def refresh_list():
+            tree.delete(*tree.get_children())
+            conn = get_connection()
+            try:
+                rows = conn.execute(
+                    "SELECT pp.id, pp.pegawai_id, pp.hari, COALESCE(pp.keterangan,'') "
+                    "FROM pegawai_pelatihan pp WHERE pp.periode_id=? ORDER BY pp.hari, pp.pegawai_id",
+                    (self.periode_id,)
+                ).fetchall()
+            finally:
+                conn.close()
+            for rid, pid, h, ket in rows:
+                tree.insert("", "end", iid=str(rid), values=(id_to_name.get(int(pid), f"Pegawai ID {pid}"), f"{h} {NAMA_BULAN[bulan]}", ket))
+
+        def tambah():
+            idx = pegawai_combo.current()
+            if idx < 0:
+                return
+            pid = int(pegawai[idx][0])
+            try:
+                h = int(hari_var.get())
+            except Exception:
+                messagebox.showwarning("Tanggal", "Pilih tanggal yang valid.", parent=dialog)
+                return
+            if h < 1 or h > jumlah_hari:
+                return
+            if datetime(tahun, bulan, h).weekday() == 6 or h in load_hari_libur(self.periode_id):
+                messagebox.showwarning("Tanggal Tidak Aktif", "Tanggal tersebut merupakan hari libur. Pelatihan tidak perlu dijadwalkan pada hari libur.", parent=dialog)
+                return
+            keterangan = ket_var.get().strip() or "Pelatihan"
+            self.show_loading("Menyimpan jadwal pelatihan...", parent=dialog)
+            conn = get_connection()
+            try:
+                existing = conn.execute(
+                    "SELECT id FROM pegawai_pelatihan WHERE periode_id=? AND pegawai_id=? AND hari=?",
+                    (self.periode_id, pid, h)
+                ).fetchone()
+                if existing:
+                    conn.execute("UPDATE pegawai_pelatihan SET keterangan=? WHERE id=?", (keterangan, existing[0]))
+                else:
+                    # Jika sudah ada penugasan, minta konfirmasi sebelum melepasnya.
+                    jadwal_pegawai = conn.execute(
+                        "SELECT j.bagian_id FROM jadwal j WHERE j.periode_id=? AND j.pegawai_id=? AND j.hari=?",
+                        (self.periode_id, pid, h)
+                    ).fetchall()
+                    bagian_pj = conn.execute(
+                        "SELECT b.id FROM bagian b WHERE b.periode_id=? AND b.penanggung_jawab_id=? "
+                        "AND EXISTS (SELECT 1 FROM jadwal j WHERE j.periode_id=b.periode_id AND j.bagian_id=b.id AND j.hari=?)",
+                        (self.periode_id, pid, h)
+                    ).fetchall()
+                    if jadwal_pegawai or bagian_pj:
+                        nama_pegawai = id_to_name.get(pid, "Pegawai")
+                        if not messagebox.askyesno(
+                            "Penugasan Sudah Ada",
+                            f"{nama_pegawai} sudah memiliki penugasan atau menjadi PJ kegiatan pada tanggal {h}.\n\n"
+                            "Jika pelatihan disimpan, penugasan pegawai ini akan dilepas. Jika ia PJ, seluruh anggota kegiatan yang dipimpinnya pada tanggal tersebut juga akan dilepas.\n\nLanjutkan?",
+                            parent=dialog
+                        ):
+                            conn.rollback()
+                            return
+                    # Bila pegawai adalah PJ, kegiatan yang dipimpinnya tidak dapat berjalan.
+                    for (bid,) in bagian_pj:
+                        conn.execute("DELETE FROM jadwal WHERE periode_id=? AND bagian_id=? AND hari=?",
+                                     (self.periode_id, bid, h))
+                    # Lepaskan penugasan pegawai pada kegiatan lain (jika ia hanya anggota).
+                    conn.execute("DELETE FROM jadwal WHERE periode_id=? AND pegawai_id=? AND hari=?",
+                                 (self.periode_id, pid, h))
+                    conn.execute(
+                        "INSERT INTO pegawai_pelatihan (periode_id, pegawai_id, hari, keterangan) VALUES (?, ?, ?, ?)",
+                        (self.periode_id, pid, h, keterangan)
+                    )
+                conn.commit()
+            except Exception as exc:
+                conn.rollback()
+                messagebox.showerror("Pelatihan", f"Data pelatihan gagal disimpan.\n{exc}", parent=dialog)
+                return
+            finally:
+                conn.close()
+                self.hide_loading()
+            self.show_loading("Memperbarui kalender...", parent=dialog)
+            refresh_list()
+            self.load_kalender()
+            if getattr(self, "overall_calendar_window", None) is not None and self.overall_calendar_window.winfo_exists():
+                self.load_kalender_keseluruhan()
+            self.hide_loading()
+
+        def hapus():
+            selected = tree.selection()
+            if not selected:
+                messagebox.showinfo("Hapus Pelatihan", "Pilih data pelatihan yang ingin dihapus.", parent=dialog)
+                return
+            if not messagebox.askyesno("Hapus Pelatihan", "Hapus jadwal pelatihan yang dipilih? Pegawai akan dapat dijadwalkan kembali pada tanggal tersebut.", parent=dialog):
+                return
+            self.show_loading("Menghapus jadwal pelatihan...", parent=dialog)
+            conn = get_connection()
+            try:
+                conn.execute("DELETE FROM pegawai_pelatihan WHERE id=? AND periode_id=?", (int(selected[0]), self.periode_id))
+                conn.commit()
+            finally:
+                conn.close()
+            self.show_loading("Memperbarui kalender...", parent=dialog)
+            refresh_list()
+            self.load_kalender()
+            if getattr(self, "overall_calendar_window", None) is not None and self.overall_calendar_window.winfo_exists():
+                self.load_kalender_keseluruhan()
+            self.hide_loading()
+
+        actions = tk.Frame(shell, bg=UI_BG)
+        actions.pack(fill="x", pady=(12, 0))
+        ttk.Button(actions, text="Tambah / Perbarui", command=tambah, style="Primary.TButton").pack(side="left")
+        ttk.Button(actions, text="Hapus Terpilih", command=hapus, style="Soft.TButton").pack(side="left", padx=7)
+        ttk.Button(actions, text="Tutup", command=dialog.destroy, style="Soft.TButton").pack(side="right")
+        refresh_list()
+        self.fit_popup(dialog, self, min_width=680, min_height=520, max_width=900, max_height=760)
+        dialog.grab_set()
+        dialog.focus_force()
 
     def atur_hari_libur(self):
         """Dialog kalender modern untuk memilih hari libur manual."""
@@ -5708,6 +5987,30 @@ class App(tk.Tk):
                 messagebox.showwarning(
                     "Penanggung Jawab Belum Ditentukan",
                     "Tentukan PJ terlebih dahulu sebelum mengisi kalender.",
+                    parent=self
+                )
+                self.hide_loading()
+                return
+
+            # Pegawai yang dipilih tidak boleh ditugaskan saat pelatihan.
+            status_pegawai = cek_pelatihan(conn, self.periode_id, pegawai_id, hari)
+            if status_pegawai is not None:
+                messagebox.showwarning(
+                    "Pegawai Sedang Pelatihan",
+                    f"Pegawai ini sedang pelatihan pada tanggal {hari} dan tidak dapat ditugaskan.",
+                    parent=self
+                )
+                self.hide_loading()
+                return
+
+            # PJ otomatis juga wajib tersedia pada tanggal kegiatan.
+            status_pj = cek_pelatihan(conn, self.periode_id, pj_id, hari) if pj_id else None
+            if status_pj is not None:
+                pj_nama_row = conn.execute("SELECT nama FROM pegawai WHERE id=?", (pj_id,)).fetchone()
+                pj_nama = pj_nama_row[0] if pj_nama_row else "Penanggung Jawab"
+                messagebox.showwarning(
+                    "PJ Sedang Pelatihan",
+                    f"Kegiatan ini tidak dapat dijalankan tanggal {hari} karena PJ {pj_nama} sedang pelatihan.",
                     parent=self
                 )
                 self.hide_loading()
@@ -6311,6 +6614,7 @@ class App(tk.Tk):
         tools = tk.Frame(header, bg=UI_BG)
         tools.pack(fill="x", pady=(10, 0))
         ttk.Button(tools, text="⚙ Atur Hari Libur", command=self.atur_hari_libur).pack(side="left")
+        ttk.Button(tools, text="▣ Jadwal Pelatihan", command=self.atur_pelatihan_pegawai, style="Soft.TButton").pack(side="left", padx=(8, 0))
         self.overall_info_libur = tk.Label(tools, text="", bg=UI_BG, fg=UI_MUTED)
         self.overall_info_libur.pack(side="left", padx=12)
 
@@ -7414,6 +7718,7 @@ class App(tk.Tk):
             )
             conn.execute("DELETE FROM jadwal WHERE pegawai_id = ?", (pegawai_id,))
             conn.execute("DELETE FROM anggota_bagian WHERE pegawai_id = ?", (pegawai_id,))
+            conn.execute("DELETE FROM pegawai_pelatihan WHERE pegawai_id = ?", (pegawai_id,))
             conn.execute("DELETE FROM pegawai WHERE id = ?", (pegawai_id,))
             conn.commit()
         except Exception as exc:
@@ -7710,6 +8015,7 @@ class App(tk.Tk):
             conn.execute("UPDATE bagian SET penanggung_jawab_id = NULL")
             conn.execute("DELETE FROM jadwal")
             conn.execute("DELETE FROM anggota_bagian")
+            conn.execute("DELETE FROM pegawai_pelatihan")
             conn.execute("DELETE FROM pegawai")
 
             tarif_master = {
@@ -9271,6 +9577,7 @@ class App(tk.Tk):
                         conn.execute(f"DELETE FROM anggota_bagian WHERE bagian_id IN ({marks})", bagian_ids)
                     conn.execute("DELETE FROM jadwal WHERE periode_id = ?", (periode_id,))
                     conn.execute("DELETE FROM hari_libur WHERE periode_id = ?", (periode_id,))
+                    conn.execute("DELETE FROM pegawai_pelatihan WHERE periode_id = ?", (periode_id,))
                     conn.execute("DELETE FROM bagian WHERE periode_id = ?", (periode_id,))
                     conn.execute("DELETE FROM periode WHERE id = ?", (periode_id,))
                 conn.commit()
