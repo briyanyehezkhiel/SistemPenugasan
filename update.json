@@ -1,6 +1,5 @@
-
 {
-  "version": "1.2.2",
-  "installer_url": "https://github.com/briyanyehezkhiel/SistemPenugasan/releases/download/v1.2.2/SistemPenugasan-Setup-v1.2.2.exe",
-  "release_url": "https://github.com/briyanyehezkhiel/SistemPenugasan/releases/tag/v1.2.2"
+  "version": "1.2.3",
+  "installer_url": "https://github.com/briyanyehezkhiel/SistemPenugasan/releases/download/v1.2.3/SistemPenugasan-Setup-v1.2.3.exe",
+  "release_url": "https://github.com/briyanyehezkhiel/SistemPenugasan/releases/tag/v1.2.3"
 }

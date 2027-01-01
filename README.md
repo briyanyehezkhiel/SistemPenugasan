@@ -10,7 +10,7 @@ Versi aplikasi terbaru dapat diunduh melalui halaman berikut:
 
 Installer terbaru:
 
-`SistemPenugasan-Setup-v1.2.2.exe`
+`SistemPenugasan-Setup-v1.2.3.exe`
 
 ## ✨ Fitur
 
@@ -29,7 +29,7 @@ Installer terbaru:
   - Penentuan tanggal pelatihan sesuai kebutuhan.
   - Penambahan keterangan pelatihan.
   - Pegawai yang sedang pelatihan otomatis tidak dapat dimasukkan ke penugasan.
-  - Jika Penanggung Jawab (PJ) mengikuti pelatihan, kegiatan yang dipimpinnya tidak dapat dilaksanakan pada tanggal tersebut.
+  - Kegiatan tetap dapat berjalan meskipun Penanggung Jawab (PJ) sedang mengikuti pelatihan.
   - Status pelatihan ditampilkan pada kalender.
 - 📈 Rekap penugasan bulanan
 - 📤 Export data ke Excel
@@ -69,17 +69,12 @@ Jika pembaruan tersedia, pengguna dapat memperoleh informasi versi terbaru dan m
 
 ## 📌 Status
 
-**Version 1.2.2 - Latest Release**
+**Version 1.2.3 - Latest Release**
 
-Versi 1.2.2 merupakan pembaruan perbaikan bug pada
-penentuan komposisi target penugasan.
+Versi 1.2.3 merupakan pembaruan logika penjadwalan dan pelatihan pegawai terkait peran Penanggung Jawab (PJ).
 
-Pembaruan ini memperbaiki logika pengelompokan tarif
-pegawai agar pegawai dari golongan berbeda dengan
-tarif yang sama tetap dihitung dalam satu kelompok
-komposisi target.
+Pada versi ini, penugasan anggota kegiatan tidak lagi otomatis menyertakan PJ maupun terblokir/terhapus apabila PJ sedang mengikuti pelatihan pada tanggal kegiatan tersebut.
 
-Seluruh fitur pada versi 1.2.1, termasuk Jadwal
-Pelatihan Pegawai, tetap dipertahankan.
+Seluruh fitur dan perbaikan pada versi sebelumnya (termasuk pengelompokan tarif komposisi target pada v1.2.2 dan Jadwal Pelatihan Pegawai pada v1.2.1) tetap dipertahankan.
 
 Lihat [Release Notes](../../releases) untuk mengetahui riwayat versi dan perubahan pada setiap rilis.

@@ -3752,12 +3752,13 @@ class App(tk.Tk):
 
         pegawai_id = int(item)
 
-        if pegawai_id == getattr(self, "penanggung_jawab_id", None):
-            messagebox.showwarning(
-                "Penanggung Jawab Wajib",
-                "Penanggung jawab kegiatan wajib tetap dipilih."
-            )
-            return
+        # wajib penanggung jawab dinonaktifkan
+        # if pegawai_id == getattr(self, "penanggung_jawab_id", None):
+        #     messagebox.showwarning(
+        #         "Penanggung Jawab Wajib",
+        #         "Penanggung jawab kegiatan wajib tetap dipilih."
+        #     )
+        #     return
 
         if pegawai_id in self.selected_ids:
 
@@ -3784,17 +3785,24 @@ class App(tk.Tk):
         except Exception:
             messagebox.showerror("Dana", "Dana harus berupa angka.")
             return
+        
+        #dimatikan agar pj tidak wajib
+        # pj_id = self.get_selected_pj_id()
+        # if not pj_id:
+        #     messagebox.showwarning(
+        #         "Penanggung Jawab",
+        #         "Pilih penanggung jawab kegiatan terlebih dahulu."
+        #     )
+        #     return
 
+        # self.penanggung_jawab_id = pj_id
+        # self.selected_ids.add(pj_id)
+        
+        #pengganti agar pj tidak wajib
         pj_id = self.get_selected_pj_id()
-        if not pj_id:
-            messagebox.showwarning(
-                "Penanggung Jawab",
-                "Pilih penanggung jawab kegiatan terlebih dahulu."
-            )
-            return
-
-        self.penanggung_jawab_id = pj_id
-        self.selected_ids.add(pj_id)
+        self.penanggung_jawab_id = pj_id if pj_id else None
+        if pj_id:
+            self.selected_ids.add(pj_id)
 
         conn = get_connection()
         cursor = conn.cursor()
@@ -4784,7 +4792,7 @@ class App(tk.Tk):
         tk.Label(form, text="Kegiatan:").grid(row=0, column=0, sticky="w", pady=7)
         kegiatan_var = tk.StringVar()
         kegiatan_values = [
-            f"{r[1]} — {(r[2] or '').strip() or ('Kegiatan ' + r[1])}" + ("" if r[3] else "  • PJ belum ditentukan")
+            f"{r[1]} — {(r[2] or '').strip() or ('Kegiatan ' + r[1])}" #+ ("" if r[3] else "  • PJ belum ditentukan")
             for r in kegiatan_rows
         ]
         kegiatan_combo = ttk.Combobox(form, textvariable=kegiatan_var, values=kegiatan_values, state="readonly")
@@ -4842,15 +4850,15 @@ class App(tk.Tk):
                 messagebox.showwarning("Penugasan", "Pilih kegiatan dan desa terlebih dahulu.", parent=win)
                 return
             bagian_id, kode, nama_bagian, pj_id = kegiatan_rows[idx]
-            if not pj_id:
-                nama_tampil = (nama_bagian or '').strip() or f"Kegiatan {kode}"
-                messagebox.showwarning(
-                    "Penanggung Jawab Belum Ditentukan",
-                    f"{kode} — {nama_tampil} belum memiliki Penanggung Jawab.\n\n"
-                    "Tentukan PJ terlebih dahulu pada Pengaturan Kegiatan sebelum membuat penugasan.",
-                    parent=win
-                )
-                return
+            # if not pj_id:
+            #     nama_tampil = (nama_bagian or '').strip() or f"Kegiatan {kode}"
+            #     messagebox.showwarning(
+            #         "Penanggung Jawab Belum Ditentukan",
+            #         f"{kode} — {nama_tampil} belum memiliki Penanggung Jawab.\n\n"
+            #         "Tentukan PJ terlebih dahulu pada Pengaturan Kegiatan sebelum membuat penugasan.",
+            #         parent=win
+            #     )
+            #     return
             desa_row = next((r for r in desa_rows if r[1] == desa_nama), None)
             if not desa_row:
                 return
@@ -4863,13 +4871,14 @@ class App(tk.Tk):
                     messagebox.showwarning("Pegawai Sedang Pelatihan",
                         f"Pegawai ini sedang pelatihan pada tanggal {hari} dan tidak dapat ditugaskan.", parent=win)
                     return
-                status_pj = cek_pelatihan(conn2, self.periode_id, pj_id, hari) if pj_id else None
-                if status_pj is not None:
-                    pj_nama_row = conn2.execute("SELECT nama FROM pegawai WHERE id=?", (pj_id,)).fetchone()
-                    pj_nama = pj_nama_row[0] if pj_nama_row else "Penanggung Jawab"
-                    messagebox.showwarning("PJ Sedang Pelatihan",
-                        f"Kegiatan {kode} tidak dapat dijadwalkan tanggal {hari} karena PJ {pj_nama} sedang pelatihan.", parent=win)
-                    return
+                # wajib pj dinonaktifkan
+                # status_pj = cek_pelatihan(conn2, self.periode_id, pj_id, hari) if pj_id else None
+                # if status_pj is not None:
+                #     pj_nama_row = conn2.execute("SELECT nama FROM pegawai WHERE id=?", (pj_id,)).fetchone()
+                #     pj_nama = pj_nama_row[0] if pj_nama_row else "Penanggung Jawab"
+                #     messagebox.showwarning("PJ Sedang Pelatihan",
+                #         f"Kegiatan {kode} tidak dapat dijadwalkan tanggal {hari} karena PJ {pj_nama} sedang pelatihan.", parent=win)
+                #     return
 
                 # Satu desa tidak boleh dipakai dua kegiatan pada tanggal yang sama.
                 konflik_desa = conn2.execute(
@@ -4947,35 +4956,41 @@ class App(tk.Tk):
                 parent=self.overall_calendar_window
             )
 
+    # wajib pj dinonaktifkan
+    # def _cek_pj_kegiatan(self, bagian_id, parent=None):
+    #     """Pastikan kegiatan memiliki PJ sebelum penugasan dibuat."""
+    #     conn = get_connection()
+    #     try:
+    #         row = conn.execute(
+    #             "SELECT kode, COALESCE(nama_bagian,''), penanggung_jawab_id FROM bagian WHERE id=?",
+    #             (bagian_id,)
+    #         ).fetchone()
+    #     finally:
+    #         conn.close()
+
+    #     if not row:
+    #         messagebox.showwarning(
+    #             "Kegiatan Tidak Ditemukan",
+    #             "Kegiatan yang dipilih tidak tersedia. Silakan muat ulang halaman.",
+    #             parent=parent or self
+    #         )
+    #         return False
+
+    #     kode, nama, pj_id = row
+    #     if not pj_id:
+    #         nama_tampil = (nama or '').strip() or f"Kegiatan {kode}"
+    #         messagebox.showwarning(
+    #             "Penanggung Jawab Belum Ditentukan",
+    #             f"{kode} — {nama_tampil} belum memiliki Penanggung Jawab.\n\n"
+    #             "Tentukan PJ terlebih dahulu pada Pengaturan Kegiatan sebelum membuat penugasan.",
+    #             parent=parent or self
+    #         )
+    #         return False
+    #     return True
+    
+    # wajib pj dinonaktifkan
     def _cek_pj_kegiatan(self, bagian_id, parent=None):
-        """Pastikan kegiatan memiliki PJ sebelum penugasan dibuat."""
-        conn = get_connection()
-        try:
-            row = conn.execute(
-                "SELECT kode, COALESCE(nama_bagian,''), penanggung_jawab_id FROM bagian WHERE id=?",
-                (bagian_id,)
-            ).fetchone()
-        finally:
-            conn.close()
-
-        if not row:
-            messagebox.showwarning(
-                "Kegiatan Tidak Ditemukan",
-                "Kegiatan yang dipilih tidak tersedia. Silakan muat ulang halaman.",
-                parent=parent or self
-            )
-            return False
-
-        kode, nama, pj_id = row
-        if not pj_id:
-            nama_tampil = (nama or '').strip() or f"Kegiatan {kode}"
-            messagebox.showwarning(
-                "Penanggung Jawab Belum Ditentukan",
-                f"{kode} — {nama_tampil} belum memiliki Penanggung Jawab.\n\n"
-                "Tentukan PJ terlebih dahulu pada Pengaturan Kegiatan sebelum membuat penugasan.",
-                parent=parent or self
-            )
-            return False
+        """PJ tidak lagi diwajibkan sebelum penugasan dibuat."""
         return True
 
     def _bagian_id_from_kode(self, kode):
@@ -5552,26 +5567,39 @@ class App(tk.Tk):
                         "SELECT j.bagian_id FROM jadwal j WHERE j.periode_id=? AND j.pegawai_id=? AND j.hari=?",
                         (self.periode_id, pid, h)
                     ).fetchall()
-                    bagian_pj = conn.execute(
-                        "SELECT b.id FROM bagian b WHERE b.periode_id=? AND b.penanggung_jawab_id=? "
-                        "AND EXISTS (SELECT 1 FROM jadwal j WHERE j.periode_id=b.periode_id AND j.bagian_id=b.id AND j.hari=?)",
-                        (self.periode_id, pid, h)
-                    ).fetchall()
-                    if jadwal_pegawai or bagian_pj:
+                    #wajib pj dinonaktifkan
+                    # bagian_pj = conn.execute(
+                    #     "SELECT b.id FROM bagian b WHERE b.periode_id=? AND b.penanggung_jawab_id=? "
+                    #     "AND EXISTS (SELECT 1 FROM jadwal j WHERE j.periode_id=b.periode_id AND j.bagian_id=b.id AND j.hari=?)",
+                    #     (self.periode_id, pid, h)
+                    # ).fetchall()
+                    # if jadwal_pegawai or bagian_pj:
+                    #     nama_pegawai = id_to_name.get(pid, "Pegawai")
+                    #     if not messagebox.askyesno(
+                    #         "Penugasan Sudah Ada",
+                    #         f"{nama_pegawai} sudah memiliki penugasan atau menjadi PJ kegiatan pada tanggal {h}.\n\n"
+                    #         "Jika pelatihan disimpan, penugasan pegawai ini akan dilepas. Jika ia PJ, seluruh anggota kegiatan yang dipimpinnya pada tanggal tersebut juga akan dilepas.\n\nLanjutkan?",
+                    #         parent=dialog
+                    #     ):
+                    #         conn.rollback()
+                    #         return
+                    # # Bila pegawai adalah PJ, kegiatan yang dipimpinnya tidak dapat berjalan.
+                    # for (bid,) in bagian_pj:
+                    #     conn.execute("DELETE FROM jadwal WHERE periode_id=? AND bagian_id=? AND hari=?",
+                    #                  (self.periode_id, bid, h))
+                    # Lepaskan penugasan pegawai pada kegiatan lain (jika ia hanya anggota).
+                    
+                    # wajib pj dinonaktifkan
+                    if jadwal_pegawai:
                         nama_pegawai = id_to_name.get(pid, "Pegawai")
                         if not messagebox.askyesno(
                             "Penugasan Sudah Ada",
-                            f"{nama_pegawai} sudah memiliki penugasan atau menjadi PJ kegiatan pada tanggal {h}.\n\n"
-                            "Jika pelatihan disimpan, penugasan pegawai ini akan dilepas. Jika ia PJ, seluruh anggota kegiatan yang dipimpinnya pada tanggal tersebut juga akan dilepas.\n\nLanjutkan?",
+                            f"{nama_pegawai} sudah memiliki penugasan pada tanggal {h}.\n\n"
+                            "Jika pelatihan disimpan, penugasan pegawai ini akan dilepas.\n\nLanjutkan?",
                             parent=dialog
                         ):
                             conn.rollback()
                             return
-                    # Bila pegawai adalah PJ, kegiatan yang dipimpinnya tidak dapat berjalan.
-                    for (bid,) in bagian_pj:
-                        conn.execute("DELETE FROM jadwal WHERE periode_id=? AND bagian_id=? AND hari=?",
-                                     (self.periode_id, bid, h))
-                    # Lepaskan penugasan pegawai pada kegiatan lain (jika ia hanya anggota).
                     conn.execute("DELETE FROM jadwal WHERE periode_id=? AND pegawai_id=? AND hari=?",
                                  (self.periode_id, pid, h))
                     conn.execute(
@@ -5957,25 +5985,33 @@ class App(tk.Tk):
                 )
                 return
 
-            # Kalender hanya boleh diisi setelah PJ kegiatan ditentukan.
-            if not self._cek_pj_kegiatan(self.bagian_id, parent=self):
-                self.hide_loading()
-                return
+            # wajib pj dinonaktifkan
+            # # Kalender hanya boleh diisi setelah PJ kegiatan ditentukan.
+            # if not self._cek_pj_kegiatan(self.bagian_id, parent=self):
+            #     self.hide_loading()
+            #     return
 
-            # Validasi ulang PJ dari database agar tidak memakai state UI lama.
+            # # Validasi ulang PJ dari database agar tidak memakai state UI lama.
+            # pj_row = conn.execute(
+            #     "SELECT penanggung_jawab_id FROM bagian WHERE id = ?",
+            #     (self.bagian_id,)
+            # ).fetchone()
+            # pj_id = pj_row[0] if pj_row else None
+            # if not pj_id:
+            #     messagebox.showwarning(
+            #         "Penanggung Jawab Belum Ditentukan",
+            #         "Tentukan PJ terlebih dahulu sebelum mengisi kalender.",
+            #         parent=self
+            #     )
+            #     self.hide_loading()
+            #     return
+            
+            # Ambil PJ dari database (opsional, boleh None).
             pj_row = conn.execute(
                 "SELECT penanggung_jawab_id FROM bagian WHERE id = ?",
                 (self.bagian_id,)
             ).fetchone()
             pj_id = pj_row[0] if pj_row else None
-            if not pj_id:
-                messagebox.showwarning(
-                    "Penanggung Jawab Belum Ditentukan",
-                    "Tentukan PJ terlebih dahulu sebelum mengisi kalender.",
-                    parent=self
-                )
-                self.hide_loading()
-                return
 
             # Pegawai yang dipilih tidak boleh ditugaskan saat pelatihan.
             status_pegawai = cek_pelatihan(conn, self.periode_id, pegawai_id, hari)
@@ -5988,21 +6024,27 @@ class App(tk.Tk):
                 self.hide_loading()
                 return
 
+            # wajib pj dinonaktifkan
             # PJ otomatis juga wajib tersedia pada tanggal kegiatan.
-            status_pj = cek_pelatihan(conn, self.periode_id, pj_id, hari) if pj_id else None
-            if status_pj is not None:
-                pj_nama_row = conn.execute("SELECT nama FROM pegawai WHERE id=?", (pj_id,)).fetchone()
-                pj_nama = pj_nama_row[0] if pj_nama_row else "Penanggung Jawab"
-                messagebox.showwarning(
-                    "PJ Sedang Pelatihan",
-                    f"Kegiatan ini tidak dapat dijalankan tanggal {hari} karena PJ {pj_nama} sedang pelatihan.",
-                    parent=self
-                )
-                self.hide_loading()
-                return
+            # status_pj = cek_pelatihan(conn, self.periode_id, pj_id, hari) if pj_id else None
+            # if status_pj is not None:
+            #     pj_nama_row = conn.execute("SELECT nama FROM pegawai WHERE id=?", (pj_id,)).fetchone()
+            #     pj_nama = pj_nama_row[0] if pj_nama_row else "Penanggung Jawab"
+            #     messagebox.showwarning(
+            #         "PJ Sedang Pelatihan",
+            #         f"Kegiatan ini tidak dapat dijalankan tanggal {hari} karena PJ {pj_nama} sedang pelatihan.",
+            #         parent=self
+            #     )
+            #     self.hide_loading()
+            #     return
 
+            # wajib pj dinonaktifkan
             # PJ tidak boleh sedang bertugas pada kegiatan lain di tanggal ini.
-            if int(pj_id) != int(pegawai_id):
+            # if int(pj_id) != int(pegawai_id):
+            
+            # wajib pj dinonaktifkan
+            # PJ tidak boleh sedang bertugas pada kegiatan lain di tanggal ini.
+            if pj_id and int(pj_id) != int(pegawai_id):
                 pj_conflict = conn.execute(
                     """
                     SELECT b.kode, COALESCE(b.nama_bagian, '')
