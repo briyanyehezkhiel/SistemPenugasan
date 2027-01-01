@@ -4151,42 +4151,26 @@ class App(tk.Tk):
             )
             return
 
-        # Setiap golongan adalah kelompok target tersendiri, meskipun
-        # nominal tarifnya sama dengan golongan lain.
-        # Contoh: Gol II Rp75.000 dan Gol III Rp75.000 tetap dua kelompok.
-        tarif_per_golongan = {}
+        # Kelompokkan berdasarkan TARIF, bukan nama golongan.
+        # Jika beberapa golongan mempunyai tarif yang sama (mis. Gol II dan X
+        # sama-sama Rp75.000), keduanya menjadi satu kelompok target.
+        # Saat pegawai Gol II maupun Gol X dipilih di kalender, keduanya tetap
+        # dihitung ke target kelompok tarif yang sama.
+        tarif_to_golongan = {}
         for p in self.pegawai:
             gol = str(p[5] or "").strip() or "Tidak diketahui"
             tarif = int(p[7] or 0)
             if tarif > 0:
-                tarif_per_golongan.setdefault(gol, set()).add(tarif)
+                tarif_to_golongan.setdefault(tarif, set()).add(gol)
 
-        # Target disimpan per nama golongan, sehingga satu golongan tidak
-        # boleh mempunyai lebih dari satu tarif aktif dalam perhitungan.
-        golongan_tarif_berbeda = {
-            gol: sorted(tarif_set)
-            for gol, tarif_set in tarif_per_golongan.items()
-            if len(tarif_set) > 1
-        }
-        if golongan_tarif_berbeda:
-            rincian = "\n".join(
-                f"Gol {gol}: " + ", ".join(rupiah(t) for t in tarif_set)
-                for gol, tarif_set in sorted(golongan_tarif_berbeda.items())
-            )
-            messagebox.showwarning(
-                "Tarif Golongan Tidak Konsisten",
-                "Satu golongan memiliki lebih dari satu tarif. "
-                "Samakan tarif pegawai dalam golongan tersebut terlebih dahulu.\n\n"
-                + rincian,
-                parent=self
-            )
-            return
-
-        tarif_groups = [
-            (gol, next(iter(tarif_set)))
-            for gol, tarif_set in sorted(tarif_per_golongan.items())
-            if tarif_set
-        ]
+        tarif_groups = []
+        for tarif in sorted(tarif_to_golongan):
+            golongan = sorted(tarif_to_golongan[tarif])
+            if len(golongan) == 1:
+                label = golongan[0]
+            else:
+                label = f"{golongan[0]} (atau {' / '.join(golongan[1:])})"
+            tarif_groups.append((label, tarif))
 
         if not tarif_groups:
             messagebox.showwarning(
@@ -4266,6 +4250,7 @@ class App(tk.Tk):
     def auto_tentukan(self):
         """Kompatibilitas nama lama; sekarang menentukan komposisi target tanpa memilih nama."""
         return self.tentukan_komposisi_target()
+
 
     # =====================================================
     # KALENDER

@@ -10,7 +10,7 @@ Versi aplikasi terbaru dapat diunduh melalui halaman berikut:
 
 Installer terbaru:
 
-`SistemPenugasan-Setup-v1.2.1.exe`
+`SistemPenugasan-Setup-v1.2.2.exe`
 
 ## ✨ Fitur
 
@@ -69,10 +69,17 @@ Jika pembaruan tersedia, pengguna dapat memperoleh informasi versi terbaru dan m
 
 ## 📌 Status
 
-**Version 1.2.1 - Latest Release**
+**Version 1.2.2 - Latest Release**
 
-Versi 1.2.1 mencakup penambahan fitur Jadwal Pelatihan Pegawai untuk mengatur ketidaktersediaan pegawai secara individual berdasarkan tanggal tertentu.
+Versi 1.2.2 merupakan pembaruan perbaikan bug pada
+penentuan komposisi target penugasan.
 
-Selain itu, versi ini mempertahankan fitur pengelolaan penugasan, penentuan komposisi pegawai berdasarkan golongan dan anggaran, pengaturan PJ, validasi jadwal, kalender penugasan, serta penyempurnaan antarmuka dan indikator loading.
+Pembaruan ini memperbaiki logika pengelompokan tarif
+pegawai agar pegawai dari golongan berbeda dengan
+tarif yang sama tetap dihitung dalam satu kelompok
+komposisi target.
+
+Seluruh fitur pada versi 1.2.1, termasuk Jadwal
+Pelatihan Pegawai, tetap dipertahankan.
 
 Lihat [Release Notes](../../releases) untuk mengetahui riwayat versi dan perubahan pada setiap rilis.

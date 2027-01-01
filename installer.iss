@@ -1,7 +1,7 @@
 ; Inno Setup script - Sistem Penugasan Pegawai
 
 #define MyAppName "Sistem Penugasan Pegawai"
-#define MyAppVersion "1.2.1"
+#define MyAppVersion "1.2.2"
 #define MyAppPublisher "Briyan Yehezkhiel"
 #define MyAppURL "https://github.com/briyanyehezkhiel/SistemPenugasan"
 #define MyAppExeName "SistemPenugasan.exe"
