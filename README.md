@@ -10,7 +10,7 @@ Versi aplikasi terbaru dapat diunduh melalui halaman berikut:
 
 Installer terbaru:
 
-`SistemPenugasan-Setup-v1.2.3.exe`
+`SistemPenugasan-Setup-v1.2.4.exe`
 
 ## ✨ Fitur
 
@@ -18,9 +18,9 @@ Installer terbaru:
 - 📊 Import data pegawai dari Excel
 - ✏️ Tambah, edit, nonaktifkan, aktifkan kembali, dan hapus permanen pegawai
 - 📋 Pengelolaan kegiatan
-- 👤 Pengaturan Penanggung Jawab (PJ)
+- 👤 Pengaturan Penanggung Jawab (PJ) yang fleksibel (opsional dan dapat dikosongkan tanpa mereset jadwal kegiatan)
 - 💰 Penentuan pegawai berdasarkan anggaran kegiatan
-- ⚙️ Penentuan komposisi pegawai berdasarkan golongan dan tarif
+- ⚙️ Penentuan komposisi pegawai berdasarkan golongan dan tarif (realisasi dihitung akurat berdasarkan tarif)
 - 📅 Kalender penugasan bulanan
 - 🚫 Pencegahan penugasan pegawai pada kegiatan berbeda di tanggal yang sama
 - 🏖️ Pengaturan hari libur berdasarkan periode
@@ -69,12 +69,15 @@ Jika pembaruan tersedia, pengguna dapat memperoleh informasi versi terbaru dan m
 
 ## 📌 Status
 
-**Version 1.2.3 - Latest Release**
+**Version 1.2.4 - Latest Release**
 
-Versi 1.2.3 merupakan pembaruan logika penjadwalan dan pelatihan pegawai terkait peran Penanggung Jawab (PJ).
+Versi 1.2.4 menghadirkan perbaikan perhitungan realisasi komposisi target serta fleksibilitas pengelolaan Penanggung Jawab (PJ).
 
-Pada versi ini, penugasan anggota kegiatan tidak lagi otomatis menyertakan PJ maupun terblokir/terhapus apabila PJ sedang mengikuti pelatihan pada tanggal kegiatan tersebut.
+Pada versi ini:
+- Perhitungan realisasi pada Ringkasan Komposisi, tooltip peringatan kalender, dan Export Excel kini dicocokkan berdasarkan **tarif**, sehingga gabungan golongan dengan tarif yang sama terbaca akurat.
+- Aturan **PJ otomatis ikut turun**, cek bentrok PJ saat penugasan anggota, serta larangan menghapus PJ ketika masih ada anggota lain telah dinonaktifkan.
+- Penanggung Jawab (PJ) kini dapat dikosongkan melalui opsi **`— Tanpa Penanggung Jawab —`** tanpa menghapus/mereset jadwal kegiatan yang sudah ada.
 
-Seluruh fitur dan perbaikan pada versi sebelumnya (termasuk pengelompokan tarif komposisi target pada v1.2.2 dan Jadwal Pelatihan Pegawai pada v1.2.1) tetap dipertahankan.
+Seluruh fitur dan perbaikan pada versi sebelumnya (v1.2.3, v1.2.2, dan v1.2.1) tetap dipertahankan.
 
 Lihat [Release Notes](../../releases) untuk mengetahui riwayat versi dan perubahan pada setiap rilis.

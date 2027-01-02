@@ -63,7 +63,7 @@ def configure_windows_dpi():
 # =========================================================
 # KONFIGURASI
 # =========================================================
-APP_VERSION = "1.2.3"
+APP_VERSION = "1.2.4"
 UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/briyanyehezkhiel/SistemPenugasan/main/update.json"
 
 BAGIAN = []
@@ -2963,10 +2963,19 @@ class App(tk.Tk):
         ).grid(row=1, column=0, sticky="w", padx=(0, 12), pady=5)
         self.pj_var = tk.StringVar()
         self.pj_options = {}
+        pj_frame = tk.Frame(settings, bg=UI_PANEL)
+        pj_frame.grid(row=1, column=1, sticky="ew", pady=5)
+        pj_frame.grid_columnconfigure(0, weight=1)
+
         self.combo_pj = ttk.Combobox(
-            settings, textvariable=self.pj_var, state="readonly", width=31
+            pj_frame, textvariable=self.pj_var, state="readonly", width=27
         )
-        self.combo_pj.grid(row=1, column=1, sticky="ew", pady=5)
+        self.combo_pj.grid(row=0, column=0, sticky="ew")
+
+        ttk.Button(
+            pj_frame, text="✕", width=3,
+            command=lambda: self.pj_var.set("— Tanpa Penanggung Jawab —")
+        ).grid(row=0, column=1, padx=(5, 0))
 
         tk.Label(
             settings, text="Dana Bulanan", bg=UI_PANEL, fg=UI_TEXT,
@@ -3820,49 +3829,49 @@ class App(tk.Tk):
             (self.bagian_id,)
         ).fetchone()[0]
 
-        pj_berubah = pj_lama != pj_id
-        if pj_berubah and jadwal_ada:
-            nama_pj_lama = next(
-                (p[1] for p in self.pegawai if p[0] == pj_lama),
-                "PJ sebelumnya"
-            )
-            nama_pj_baru = next(
-                (p[1] for p in self.pegawai if p[0] == pj_id),
-                "PJ baru"
-            )
-            conn.close()
-            lanjut_reset = messagebox.askyesno(
-                "Reset Jadwal Kegiatan",
-                f"PJ kegiatan akan diubah dari {nama_pj_lama} menjadi {nama_pj_baru}.\n\n"
-                f"Kegiatan ini sudah memiliki {jadwal_ada} catatan jadwal. "
-                "Untuk mengganti PJ, seluruh jadwal kegiatan ini harus dikosongkan "
-                "terlebih dahulu.\n\n"
-                "Hapus semua jadwal kegiatan ini dan simpan PJ baru?",
-                parent=self
-            )
-            if not lanjut_reset:
-                return
+        # pj_berubah = pj_lama != pj_id
+        # if pj_berubah and jadwal_ada:
+        #     nama_pj_lama = next(
+        #         (p[1] for p in self.pegawai if p[0] == pj_lama),
+        #         "PJ sebelumnya"
+        #     )
+        #     nama_pj_baru = next(
+        #         (p[1] for p in self.pegawai if p[0] == pj_id),
+        #         "PJ baru"
+        #     )
+        #     conn.close()
+        #     lanjut_reset = messagebox.askyesno(
+        #         "Reset Jadwal Kegiatan",
+        #         f"PJ kegiatan akan diubah dari {nama_pj_lama} menjadi {nama_pj_baru}.\n\n"
+        #         f"Kegiatan ini sudah memiliki {jadwal_ada} catatan jadwal. "
+        #         "Untuk mengganti PJ, seluruh jadwal kegiatan ini harus dikosongkan "
+        #         "terlebih dahulu.\n\n"
+        #         "Hapus semua jadwal kegiatan ini dan simpan PJ baru?",
+        #         parent=self
+        #     )
+        #     if not lanjut_reset:
+        #         return
 
-            conn = get_connection()
-            cursor = conn.cursor()
-            try:
-                # Pastikan data PJ belum berubah oleh proses lain.
-                current = cursor.execute(
-                    "SELECT penanggung_jawab_id FROM bagian WHERE id = ?",
-                    (self.bagian_id,)
-                ).fetchone()
-                if not current or current[0] != pj_lama:
-                    raise RuntimeError("Data PJ berubah. Muat ulang pengaturan kegiatan.")
-                cursor.execute("DELETE FROM jadwal WHERE bagian_id = ?", (self.bagian_id,))
-            except Exception as exc:
-                conn.rollback()
-                conn.close()
-                messagebox.showerror(
-                    "Reset Jadwal Gagal",
-                    "Jadwal kegiatan tidak berhasil direset. Tidak ada perubahan PJ yang disimpan.",
-                    parent=self
-                )
-                return
+        #     conn = get_connection()
+        #     cursor = conn.cursor()
+        #     try:
+        #         # Pastikan data PJ belum berubah oleh proses lain.
+        #         current = cursor.execute(
+        #             "SELECT penanggung_jawab_id FROM bagian WHERE id = ?",
+        #             (self.bagian_id,)
+        #         ).fetchone()
+        #         if not current or current[0] != pj_lama:
+        #             raise RuntimeError("Data PJ berubah. Muat ulang pengaturan kegiatan.")
+        #         cursor.execute("DELETE FROM jadwal WHERE bagian_id = ?", (self.bagian_id,))
+        #     except Exception as exc:
+        #         conn.rollback()
+        #         conn.close()
+        #         messagebox.showerror(
+        #             "Reset Jadwal Gagal",
+        #             "Jadwal kegiatan tidak berhasil direset. Tidak ada perubahan PJ yang disimpan.",
+        #             parent=self
+        #         )
+        #         return
 
         # Ambil anggota lama terlebih dahulu.
         # Ini penting supaya jadwal pegawai yang baru dihapus dari
@@ -4408,10 +4417,12 @@ class App(tk.Tk):
         finally:
             conn.close()
 
-        actual = {
-            (str(golongan), int(tarif or 0)): (int(n), int(uang or 0))
-            for golongan, tarif, n, uang in rows
-        }
+        actual_by_tarif = {}
+        for golongan, tarif, n, uang in rows:
+            t = int(tarif or 0)
+            prev_n, prev_u = actual_by_tarif.get(t, (0, 0))
+            actual_by_tarif[t] = (prev_n + int(n), prev_u + int(uang or 0))
+
         target = getattr(self, "komposisi_target", {}) or {}
         target_tarif = getattr(self, "komposisi_target_tarif", {}) or {}
 
@@ -4432,7 +4443,7 @@ class App(tk.Tk):
                 n = int(n)
                 tarif = int(target_tarif.get(g, 0))
                 subtotal = n * tarif
-                got, uang = actual.get((str(g), tarif), (0, 0))
+                got, uang = actual_by_tarif.get(tarif, (0, 0))
                 selisih = got - n
                 total_target_turun += n
                 total_target_uang += subtotal
@@ -4459,7 +4470,7 @@ class App(tk.Tk):
                 values=("Belum ditentukan", "—", "—", "—", "—", "—", "—")
             )
 
-        total_actual = sum(v[0] for v in actual.values())
+        total_actual = sum(v[0] for v in actual_by_tarif.values())
         self.calendar_summary_totals.config(
             text=(
                 f"TOTAL TARGET  {total_target_turun} turun  •  {rupiah(total_target_uang)}"
@@ -4506,15 +4517,16 @@ class App(tk.Tk):
         finally:
             conn.close()
 
-        actual = {
-            (str(golongan), int(tarif or 0)): int(n)
-            for golongan, tarif, n in rows
-        }
+        actual_by_tarif = {}
+        for golongan, tarif, n in rows:
+            t = int(tarif or 0)
+            actual_by_tarif[t] = actual_by_tarif.get(t, 0) + int(n)
+
         target_tarif = getattr(self, "komposisi_target_tarif", {}) or {}
         messages = []
         for g, n in sorted(target.items()):
             tarif = int(target_tarif.get(g, 0))
-            got = actual.get((str(g), tarif), 0)
+            got = actual_by_tarif.get(tarif, 0)
             if got < int(n):
                 messages.append(
                     f"Gol {g}: masih kurang {int(n)-got} turun ({got}/{int(n)})"
@@ -4896,37 +4908,37 @@ class App(tk.Tk):
                     )
                     return
 
-                # PJ juga harus bebas pada tanggal tersebut karena setiap pegawai hanya boleh satu kegiatan/hari.
-                if pj_id and int(pj_id) != int(pegawai_id):
-                    pj_conflict = conn2.execute(
-                        "SELECT b.kode, COALESCE(b.nama_bagian,'') FROM jadwal j "
-                        "JOIN bagian b ON b.id=j.bagian_id WHERE j.periode_id=? AND j.pegawai_id=? "
-                        "AND j.hari=? AND j.bagian_id<>? LIMIT 1",
-                        (self.periode_id, pj_id, hari, bagian_id)
-                    ).fetchone()
-                    if pj_conflict:
-                        messagebox.showwarning(
-                            "PJ Bentrok",
-                            f"PJ untuk Kegiatan {kode} sudah bertugas pada Kegiatan {pj_conflict[0]} "
-                            f"pada tanggal {hari}. Penugasan dari Kalender Keseluruhan dibatalkan.",
-                            parent=win
-                        )
-                        return
+                # # PJ juga harus bebas pada tanggal tersebut karena setiap pegawai hanya boleh satu kegiatan/hari.
+                # if pj_id and int(pj_id) != int(pegawai_id):
+                #     pj_conflict = conn2.execute(
+                #         "SELECT b.kode, COALESCE(b.nama_bagian,'') FROM jadwal j "
+                #         "JOIN bagian b ON b.id=j.bagian_id WHERE j.periode_id=? AND j.pegawai_id=? "
+                #         "AND j.hari=? AND j.bagian_id<>? LIMIT 1",
+                #         (self.periode_id, pj_id, hari, bagian_id)
+                #     ).fetchone()
+                #     if pj_conflict:
+                #         messagebox.showwarning(
+                #             "PJ Bentrok",
+                #             f"PJ untuk Kegiatan {kode} sudah bertugas pada Kegiatan {pj_conflict[0]} "
+                #             f"pada tanggal {hari}. Penugasan dari Kalender Keseluruhan dibatalkan.",
+                #             parent=win
+                #         )
+                #         return
 
                 conn2.execute(
                     "INSERT INTO jadwal (periode_id, bagian_id, pegawai_id, hari, desa_id) VALUES (?, ?, ?, ?, ?)",
                     (self.periode_id, bagian_id, pegawai_id, hari, desa_id)
                 )
-                if pj_id and int(pj_id) != int(pegawai_id):
-                    pj_existing = conn2.execute(
-                        "SELECT id FROM jadwal WHERE periode_id=? AND bagian_id=? AND pegawai_id=? AND hari=?",
-                        (self.periode_id, bagian_id, pj_id, hari)
-                    ).fetchone()
-                    if not pj_existing:
-                        conn2.execute(
-                            "INSERT INTO jadwal (periode_id, bagian_id, pegawai_id, hari, desa_id) VALUES (?, ?, ?, ?, ?)",
-                            (self.periode_id, bagian_id, pj_id, hari, desa_id)
-                        )
+                # if pj_id and int(pj_id) != int(pegawai_id):
+                #     pj_existing = conn2.execute(
+                #         "SELECT id FROM jadwal WHERE periode_id=? AND bagian_id=? AND pegawai_id=? AND hari=?",
+                #         (self.periode_id, bagian_id, pj_id, hari)
+                #     ).fetchone()
+                #     if not pj_existing:
+                #         conn2.execute(
+                #             "INSERT INTO jadwal (periode_id, bagian_id, pegawai_id, hari, desa_id) VALUES (?, ?, ?, ?, ?)",
+                #             (self.periode_id, bagian_id, pj_id, hari, desa_id)
+                #         )
                 conn2.commit()
             except sqlite3.IntegrityError as exc:
                 conn2.rollback()
@@ -5186,26 +5198,26 @@ class App(tk.Tk):
                 )
                 return
 
-            pj_row = conn.execute(
-                "SELECT penanggung_jawab_id, kode, COALESCE(nama_bagian,'') FROM bagian WHERE id=?",
-                (bagian_id,)
-            ).fetchone()
-            pj_id = pj_row[0] if pj_row else None
-            if pj_id and int(pegawai_id) == int(pj_id):
-                non_pj_count = conn.execute(
-                    "SELECT COUNT(DISTINCT pegawai_id) FROM jadwal "
-                    "WHERE periode_id=? AND bagian_id=? AND hari=? AND pegawai_id<>?",
-                    (self.periode_id, bagian_id, hari, pj_id)
-                ).fetchone()[0]
-                if non_pj_count > 0:
-                    messagebox.showinfo(
-                        "Penanggung Jawab",
-                        "Masih ada pegawai lain yang bertugas pada kegiatan ini di tanggal tersebut. "
-                        "Hapus penugasan pegawai lain terlebih dahulu; jika PJ menjadi satu-satunya "
-                        "yang tersisa, penugasannya bisa dihapus.",
-                        parent=getattr(self, "overall_calendar_window", self)
-                    )
-                    return
+            # pj_row = conn.execute(
+            #     "SELECT penanggung_jawab_id, kode, COALESCE(nama_bagian,'') FROM bagian WHERE id=?",
+            #     (bagian_id,)
+            # ).fetchone()
+            # pj_id = pj_row[0] if pj_row else None
+            # if pj_id and int(pegawai_id) == int(pj_id):
+            #     non_pj_count = conn.execute(
+            #         "SELECT COUNT(DISTINCT pegawai_id) FROM jadwal "
+            #         "WHERE periode_id=? AND bagian_id=? AND hari=? AND pegawai_id<>?",
+            #         (self.periode_id, bagian_id, hari, pj_id)
+            #     ).fetchone()[0]
+            #     if non_pj_count > 0:
+            #         messagebox.showinfo(
+            #             "Penanggung Jawab",
+            #             "Masih ada pegawai lain yang bertugas pada kegiatan ini di tanggal tersebut. "
+            #             "Hapus penugasan pegawai lain terlebih dahulu; jika PJ menjadi satu-satunya "
+            #             "yang tersisa, penugasannya bisa dihapus.",
+            #             parent=getattr(self, "overall_calendar_window", self)
+            #         )
+            #         return
 
             conn.execute("DELETE FROM jadwal WHERE id=?", (row[0],))
             conn.commit()
@@ -5965,13 +5977,13 @@ class App(tk.Tk):
                 return
 
             if existing and existing[1] == self.bagian_id:
-                pj_id = getattr(self, "penanggung_jawab_id", None)
-                if pegawai_id == pj_id:
-                    non_pj_count = conn.execute("SELECT COUNT(*) FROM jadwal WHERE periode_id=? AND bagian_id=? AND hari=? AND pegawai_id<>?", (self.periode_id, self.bagian_id, hari, pj_id)).fetchone()[0] if pj_id else 0
-                    if non_pj_count > 0:
-                        messagebox.showinfo("Penanggung Jawab", "PJ otomatis mengikuti tanggal kegiatan dan tidak dapat dilepas selama masih ada pegawai lain pada tanggal tersebut.", parent=self)
-                        self.hide_loading()
-                        return
+                # pj_id = getattr(self, "penanggung_jawab_id", None)
+                # if pegawai_id == pj_id:
+                #     non_pj_count = conn.execute("SELECT COUNT(*) FROM jadwal WHERE periode_id=? AND bagian_id=? AND hari=? AND pegawai_id<>?", (self.periode_id, self.bagian_id, hari, pj_id)).fetchone()[0] if pj_id else 0
+                #     if non_pj_count > 0:
+                #         messagebox.showinfo("Penanggung Jawab", "PJ otomatis mengikuti tanggal kegiatan dan tidak dapat dilepas selama masih ada pegawai lain pada tanggal tersebut.", parent=self)
+                #         self.hide_loading()
+                #         return
                 conn.execute("DELETE FROM jadwal WHERE id = ?", (existing[0],))
 
                 conn.commit()
@@ -6044,28 +6056,28 @@ class App(tk.Tk):
             
             # wajib pj dinonaktifkan
             # PJ tidak boleh sedang bertugas pada kegiatan lain di tanggal ini.
-            if pj_id and int(pj_id) != int(pegawai_id):
-                pj_conflict = conn.execute(
-                    """
-                    SELECT b.kode, COALESCE(b.nama_bagian, '')
-                    FROM jadwal j JOIN bagian b ON b.id = j.bagian_id
-                    WHERE j.periode_id = ? AND j.pegawai_id = ?
-                      AND j.hari = ? AND j.bagian_id <> ?
-                    LIMIT 1
-                    """,
-                    (self.periode_id, pj_id, hari, self.bagian_id)
-                ).fetchone()
-                if pj_conflict:
-                    nama_kegiatan = (pj_conflict[1] or '').strip() or f"Kegiatan {pj_conflict[0]}"
-                    messagebox.showwarning(
-                        "PJ Bentrok",
-                        f"PJ kegiatan ini sudah bertugas pada {nama_kegiatan} "
-                        f"({pj_conflict[0]}) pada tanggal {hari}. "
-                        "Selesaikan bentrok atau reset jadwal kegiatan terkait terlebih dahulu.",
-                        parent=self
-                    )
-                    self.hide_loading()
-                    return
+            # if pj_id and int(pj_id) != int(pegawai_id):
+            #     pj_conflict = conn.execute(
+            #         """
+            #         SELECT b.kode, COALESCE(b.nama_bagian, '')
+            #         FROM jadwal j JOIN bagian b ON b.id = j.bagian_id
+            #         WHERE j.periode_id = ? AND j.pegawai_id = ?
+            #           AND j.hari = ? AND j.bagian_id <> ?
+            #         LIMIT 1
+            #         """,
+            #         (self.periode_id, pj_id, hari, self.bagian_id)
+            #     ).fetchone()
+            #     if pj_conflict:
+            #         nama_kegiatan = (pj_conflict[1] or '').strip() or f"Kegiatan {pj_conflict[0]}"
+            #         messagebox.showwarning(
+            #             "PJ Bentrok",
+            #             f"PJ kegiatan ini sudah bertugas pada {nama_kegiatan} "
+            #             f"({pj_conflict[0]}) pada tanggal {hari}. "
+            #             "Selesaikan bentrok atau reset jadwal kegiatan terkait terlebih dahulu.",
+            #             parent=self
+            #         )
+            #         self.hide_loading()
+            #         return
 
             existing_activity_day = conn.execute("SELECT desa_id FROM jadwal WHERE periode_id=? AND bagian_id=? AND hari=? LIMIT 1", (self.periode_id, self.bagian_id, hari)).fetchone()
             self.hide_loading()
@@ -6092,11 +6104,11 @@ class App(tk.Tk):
 
             conn.execute("INSERT INTO jadwal (periode_id, bagian_id, pegawai_id, hari, desa_id) VALUES (?, ?, ?, ?, ?)", (self.periode_id, self.bagian_id, pegawai_id, hari, desa_id))
 
-            # PJ otomatis turun pada tanggal kegiatan yang dipilih.
-            if pj_id and pj_id != pegawai_id:
-                pj_existing = conn.execute("SELECT id FROM jadwal WHERE periode_id=? AND bagian_id=? AND pegawai_id=? AND hari=?", (self.periode_id, self.bagian_id, pj_id, hari)).fetchone()
-                if not pj_existing:
-                    conn.execute("INSERT INTO jadwal (periode_id, bagian_id, pegawai_id, hari, desa_id) VALUES (?, ?, ?, ?, ?)", (self.periode_id, self.bagian_id, pj_id, hari, desa_id))
+            # # PJ otomatis turun pada tanggal kegiatan yang dipilih.
+            # if pj_id and pj_id != pegawai_id:
+            #     pj_existing = conn.execute("SELECT id FROM jadwal WHERE periode_id=? AND bagian_id=? AND pegawai_id=? AND hari=?", (self.periode_id, self.bagian_id, pj_id, hari)).fetchone()
+            #     if not pj_existing:
+            #         conn.execute("INSERT INTO jadwal (periode_id, bagian_id, pegawai_id, hari, desa_id) VALUES (?, ?, ?, ?, ?)", (self.periode_id, self.bagian_id, pj_id, hari, desa_id))
 
             conn.commit()
         except sqlite3.IntegrityError as exc:
@@ -8350,20 +8362,21 @@ class App(tk.Tk):
                GROUP BY COALESCE(NULLIF(TRIM(p.golongan_utama), ''), 'Tidak diketahui'), p.tarif""",
             (periode_id, bagian_id)
         ).fetchall()
-        actual = {
-            (str(g), int(t or 0)): (int(n), int(u or 0))
-            for g, t, n, u in actual_rows
-        }
+        actual_by_tarif = {}
+        for g, t, n, u in actual_rows:
+            tarif_key = int(t or 0)
+            prev_n, prev_u = actual_by_tarif.get(tarif_key, (0, 0))
+            actual_by_tarif[tarif_key] = (prev_n + int(n), prev_u + int(u or 0))
 
         details = []
         total_target_uang = 0
         total_target_turun = 0
         total_realisasi_turun = 0
-        total_realisasi_uang = sum(v[1] for v in actual.values())
+        total_realisasi_uang = sum(v[1] for v in actual_by_tarif.values())
         for label, jumlah in sorted(target.items()):
             tarif = int(target_tarif.get(label, 0))
             subtotal = int(jumlah) * tarif
-            got, uang = actual.get((str(label), tarif), (0, 0))
+            got, uang = actual_by_tarif.get(tarif, (0, 0))
             kurang = max(0, int(jumlah) - got)
             lebih = max(0, got - int(jumlah))
             details.append({
@@ -8374,7 +8387,7 @@ class App(tk.Tk):
             total_target_turun += int(jumlah)
             total_target_uang += subtotal
 
-        total_realisasi_turun = sum(v[0] for v in actual.values())
+        total_realisasi_turun = sum(v[0] for v in actual_by_tarif.values())
         return {
             "details": details,
             "target_turun": total_target_turun,
@@ -9831,8 +9844,8 @@ class App(tk.Tk):
         if not hasattr(self, "combo_pj"):
             return
 
-        self.pj_options = {}
-        values = []
+        self.pj_options = {"— Tanpa Penanggung Jawab —": None}
+        values = ["— Tanpa Penanggung Jawab —"]
         for p in self.pegawai:
             pegawai_id = p[0]
             nama = p[1] or "Tanpa Nama"
